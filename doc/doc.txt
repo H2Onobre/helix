@@ -1,0 +1,617 @@
+const {
+  Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+  HeadingLevel, AlignmentType, BorderStyle, WidthType, ShadingType,
+  LevelFormat, PageBreak
+} = require('docx');
+const fs = require('fs');
+
+// ── Helpers ──────────────────────────────────────────────────────────
+
+const COLORS = {
+  blue:      '3B82F6',
+  darkBg:    '0B0F14',
+  surface:   '111820',
+  gold:      'FFBB33',
+  green:     '22C55E',
+  muted:     '5A6A80',
+  white:     'E8EDF5',
+  black:     '000000',
+  headerBg:  '0D1A2D',
+  rowAlt:    'F0F4FA',
+  border:    'D1D9E6',
+};
+
+const border = { style: BorderStyle.SINGLE, size: 1, color: COLORS.border };
+const borders = { top: border, bottom: border, left: border, right: border };
+const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+
+function h1(text) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_1,
+    spacing: { before: 400, after: 160 },
+    children: [new TextRun({ text, bold: true, size: 36, font: 'Arial', color: COLORS.blue })],
+  });
+}
+
+function h2(text) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_2,
+    spacing: { before: 320, after: 120 },
+    children: [new TextRun({ text, bold: true, size: 28, font: 'Arial', color: COLORS.black })],
+  });
+}
+
+function h3(text) {
+  return new Paragraph({
+    heading: HeadingLevel.HEADING_3,
+    spacing: { before: 240, after: 80 },
+    children: [new TextRun({ text, bold: true, size: 24, font: 'Arial', color: COLORS.muted })],
+  });
+}
+
+function p(text, opts = {}) {
+  return new Paragraph({
+    spacing: { before: 80, after: 80 },
+    children: [new TextRun({ text, size: 22, font: 'Arial', ...opts })],
+  });
+}
+
+function code(text) {
+  return new Paragraph({
+    spacing: { before: 60, after: 60 },
+    indent: { left: 720 },
+    children: [new TextRun({ text, size: 18, font: 'Courier New', color: '1E40AF' })],
+  });
+}
+
+function bullet(text, bold = false) {
+  return new Paragraph({
+    numbering: { reference: 'bullets', level: 0 },
+    spacing: { before: 40, after: 40 },
+    children: [new TextRun({ text, size: 22, font: 'Arial', bold })],
+  });
+}
+
+function divider() {
+  return new Paragraph({
+    spacing: { before: 200, after: 200 },
+    border: { bottom: { style: BorderStyle.SINGLE, size: 4, color: COLORS.border, space: 1 } },
+    children: [],
+  });
+}
+
+function pageBreak() {
+  return new Paragraph({ children: [new PageBreak()] });
+}
+
+function badge(label, value) {
+  return new Table({
+    width: { size: 2200, type: WidthType.DXA },
+    columnWidths: [1100, 1100],
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({
+            borders,
+            width: { size: 1100, type: WidthType.DXA },
+            shading: { fill: COLORS.headerBg, type: ShadingType.CLEAR },
+            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            children: [new Paragraph({
+              children: [new TextRun({ text: label, size: 18, bold: true, font: 'Arial', color: COLORS.white })],
+            })],
+          }),
+          new TableCell({
+            borders,
+            width: { size: 1100, type: WidthType.DXA },
+            shading: { fill: 'F0F4FA', type: ShadingType.CLEAR },
+            margins: { top: 60, bottom: 60, left: 100, right: 100 },
+            children: [new Paragraph({
+              children: [new TextRun({ text: value, size: 18, font: 'Arial', color: COLORS.blue })],
+            })],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+function twoColTable(rows, headers) {
+  const headerRow = new TableRow({
+    children: headers.map((h, i) => new TableCell({
+      borders,
+      width: { size: i === 0 ? 3000 : 6360, type: WidthType.DXA },
+      shading: { fill: COLORS.headerBg, type: ShadingType.CLEAR },
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      children: [new Paragraph({
+        children: [new TextRun({ text: h, size: 20, bold: true, font: 'Arial', color: COLORS.white })],
+      })],
+    })),
+  });
+
+  const dataRows = rows.map((row, ri) => new TableRow({
+    children: row.map((cell, ci) => new TableCell({
+      borders,
+      width: { size: ci === 0 ? 3000 : 6360, type: WidthType.DXA },
+      shading: { fill: ri % 2 === 0 ? 'FFFFFF' : COLORS.rowAlt, type: ShadingType.CLEAR },
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      children: [new Paragraph({
+        children: [new TextRun({ text: cell, size: 20, font: 'Arial' })],
+      })],
+    })),
+  }));
+
+  return new Table({
+    width: { size: 9360, type: WidthType.DXA },
+    columnWidths: [3000, 6360],
+    rows: [headerRow, ...dataRows],
+  });
+}
+
+function threeColTable(rows, headers) {
+  const w = [2500, 3500, 3360];
+  const headerRow = new TableRow({
+    children: headers.map((h, i) => new TableCell({
+      borders,
+      width: { size: w[i], type: WidthType.DXA },
+      shading: { fill: COLORS.headerBg, type: ShadingType.CLEAR },
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      children: [new Paragraph({
+        children: [new TextRun({ text: h, size: 20, bold: true, font: 'Arial', color: COLORS.white })],
+      })],
+    })),
+  });
+
+  const dataRows = rows.map((row, ri) => new TableRow({
+    children: row.map((cell, ci) => new TableCell({
+      borders,
+      width: { size: w[ci], type: WidthType.DXA },
+      shading: { fill: ri % 2 === 0 ? 'FFFFFF' : COLORS.rowAlt, type: ShadingType.CLEAR },
+      margins: { top: 80, bottom: 80, left: 120, right: 120 },
+      children: [new Paragraph({
+        children: [new TextRun({ text: cell, size: 20, font: 'Arial' })],
+      })],
+    })),
+  }));
+
+  return new Table({
+    width: { size: 9360, type: WidthType.DXA },
+    columnWidths: w,
+    rows: [headerRow, ...dataRows],
+  });
+}
+
+// ── COVER PAGE ────────────────────────────────────────────────────────
+
+const coverPage = [
+  new Paragraph({ spacing: { before: 1200, after: 0 }, children: [] }),
+  new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 80 },
+    children: [new TextRun({ text: 'HELIX', size: 96, bold: true, font: 'Arial', color: COLORS.blue })],
+  }),
+  new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 400 },
+    children: [new TextRun({ text: 'Focus & Gamification App', size: 32, font: 'Arial', color: COLORS.muted })],
+  }),
+  new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 120 },
+    children: [new TextRun({ text: 'Technical Handoff Document', size: 36, bold: true, font: 'Arial', color: COLORS.black })],
+  }),
+  new Paragraph({
+    alignment: AlignmentType.CENTER,
+    spacing: { before: 0, after: 600 },
+    children: [new TextRun({ text: 'v1.0  —  Fases 1, 2 e 3 completas', size: 24, font: 'Arial', color: COLORS.muted })],
+  }),
+  divider(),
+  new Paragraph({ spacing: { before: 200, after: 60 }, alignment: AlignmentType.CENTER,
+    children: [new TextRun({ text: 'Stack: Flutter 3 / Dart  |  SharedPreferences  |  Pacote confetti', size: 22, font: 'Arial', color: COLORS.muted })] }),
+  new Paragraph({ spacing: { before: 0, after: 60 }, alignment: AlignmentType.CENTER,
+    children: [new TextRun({ text: 'Plataforma: Android & iOS', size: 22, font: 'Arial', color: COLORS.muted })] }),
+  new Paragraph({ spacing: { before: 0, after: 0 }, alignment: AlignmentType.CENTER,
+    children: [new TextRun({ text: `Gerado em: ${new Date().toLocaleDateString('pt-BR')}`, size: 22, font: 'Arial', color: COLORS.muted })] }),
+  pageBreak(),
+];
+
+// ── SECTION 1: VISÃO GERAL ────────────────────────────────────────────
+
+const section1 = [
+  h1('1. Visão Geral do Projeto'),
+  p('HELIX é um aplicativo mobile de produtividade gamificado desenvolvido em Flutter. O objetivo é transformar sessões de foco em progressão de personagem: o usuário ganha XP, sobe de nível, mantém streaks diários e completa missões semanais — criando um loop de engajamento baseado em recompensa.'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('1.1 Conceito Central'),
+  bullet('Sessões de foco cronometradas (25, 45, 60 ou 90 min) por categoria'),
+  bullet('XP ganho ao concluir sessões — mais XP para categorias prioritárias'),
+  bullet('Sistema de níveis com títulos progressivos (Recruta → Mestre HELIX)'),
+  bullet('Streak diário com Shield de proteção a cada 7 dias consecutivos'),
+  bullet('Missões semanais com recompensas extras de XP'),
+  bullet('Perfil com conquistas, histórico e estatísticas por categoria'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('1.2 Fases Entregues'),
+  threeColTable([
+    ['Fase 1', 'MVP — Timer + XP + Nível', 'OpsCenterScreen + FocusScreen básicos'],
+    ['Fase 2', 'Streak + Shield + Storage', 'StorageService unificado, lógica de streak'],
+    ['Fase 3', 'Perfil + Missões + Polimento', 'ProfileScreen, MissionsScreen, overlay com confete'],
+  ], ['Fase', 'Escopo', 'Entregáveis']),
+  pageBreak(),
+];
+
+// ── SECTION 2: ARQUITETURA ────────────────────────────────────────────
+
+const section2 = [
+  h1('2. Arquitetura de Arquivos'),
+  p('O projeto segue estrutura flat dentro de lib/screens/, sem gerenciamento de estado externo (sem Provider, Riverpod ou Bloc). Todo estado é local via StatefulWidget + SharedPreferences.'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('2.1 Estrutura de Pastas'),
+  code('helix/'),
+  code('├── lib/'),
+  code('│   ├── main.dart                      # Entry point + NexusShell (nav bar)'),
+  code('│   ├── screens/'),
+  code('│   │   ├── ops_center_screen.dart     # Dashboard principal (aba 1)'),
+  code('│   │   ├── focus_screen.dart          # Timer de sessão'),
+  code('│   │   ├── missions_screen.dart       # Missões semanais (aba 2)'),
+  code('│   │   ├── profile_screen.dart        # Perfil e conquistas (aba 3)'),
+  code('│   │   └── mission_complete_overlay.dart  # Overlay de confete'),
+  code('│   └── services/'),
+  code('│       └── storage_service.dart       # Wrapper do SharedPreferences'),
+  code('├── pubspec.yaml'),
+  code('└── assets/  (futuro uso de fontes/ícones)'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('2.2 Fluxo de Navegação'),
+  p('A navegação principal usa IndexedStack dentro de NexusShell para preservar o estado de cada aba ao trocar. A FocusScreen é empurrada sobre o OpsCenter via Navigator.push e retorna o XP ganho como resultado.'),
+  new Paragraph({ spacing: { before: 80, after: 80 }, children: [] }),
+  threeColTable([
+    ['NexusShell', 'main.dart', 'Container com bottom nav bar e IndexedStack'],
+    ['OpsCenterScreen', 'ops_center_screen.dart', 'Dashboard: XP, streak, missões rápidas'],
+    ['FocusScreen', 'focus_screen.dart', 'Timer circular com categorias e XP previsto'],
+    ['MissionsScreen', 'missions_screen.dart', 'Lista de missões com barra de progresso'],
+    ['ProfileScreen', 'profile_screen.dart', 'Estatísticas, conquistas e histórico em tabs'],
+    ['MissionCompleteOverlay', 'mission_complete_overlay.dart', 'Dialog com confete ao concluir missão'],
+  ], ['Tela', 'Arquivo', 'Responsabilidade']),
+  pageBreak(),
+];
+
+// ── SECTION 3: STORAGE ────────────────────────────────────────────────
+
+const section3 = [
+  h1('3. Camada de Dados — SharedPreferences'),
+  p('CRÍTICO: todas as telas leem e escrevem nas mesmas chaves. Alterar qualquer chave abaixo quebra a sincronização entre telas. O StorageService é o único lugar onde as chaves do OpsCenter são definidas.'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('3.1 Chaves Unificadas'),
+  twoColTable([
+    ['total_xp', 'int — XP acumulado total (lido por ProfileScreen e FocusScreen)'],
+    ['total_sessions', 'int — total de sessões concluídas'],
+    ['total_minutes', 'int — minutos de foco acumulados'],
+    ['streak_count', 'int — dias consecutivos de foco'],
+    ['last_focus_date', 'String — formato yyyy-MM-dd, última sessão registrada'],
+    ['nexus_xp', 'int — XP atual dentro do nível (usado só pelo OpsCenter)'],
+    ['nexus_level', 'int — nível atual'],
+    ['nexus_xp_proximo', 'int — XP necessário para o próximo nível'],
+    ['nexus_shield_ativo', 'bool — shield de streak ativo'],
+    ['session_history', 'List<String> — JSON de SessionRecord, máximo 100 itens'],
+    ['cat_minutes_{categoria}', 'int — minutos por categoria (espaços → underscore)'],
+    ['sessions_{categoria}', 'int — sessões por categoria (para conquistas)'],
+    ['mission_{id}', 'String — JSON com progressMinutes, completed, completedDate'],
+    ['missions_completed', 'int — total de missões concluídas (para conquistas)'],
+  ], ['Chave', 'Descrição']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('3.2 Quem Escreve Cada Chave'),
+  threeColTable([
+    ['FocusScreen', 'total_xp, total_sessions, total_minutes, streak_count, last_focus_date, session_history, cat_minutes_*, sessions_*, mission_*, missions_completed', 'Ao concluir sessão'],
+    ['StorageService', 'nexus_xp, nexus_level, nexus_xp_proximo, nexus_shield_ativo + aliases de total_xp, total_sessions, streak_count, last_focus_date', 'Via OpsCenterScreen'],
+    ['ProfileScreen', 'Somente leitura', '—'],
+    ['MissionsScreen', 'Remove mission_{id} ao detectar nova semana', 'Reset semanal'],
+  ], ['Quem', 'Chaves', 'Quando']),
+  pageBreak(),
+];
+
+// ── SECTION 4: SISTEMA DE XP ──────────────────────────────────────────
+
+const section4 = [
+  h1('4. Sistema de XP e Progressão'),
+  h2('4.1 Cálculo de XP por Sessão'),
+  p('O cálculo é feito em FocusScreen._xpDaSessao:'),
+  code('base = (minutos / 25 * 10).round().clamp(5, 50)'),
+  code('// Bônus de 30% para Concurso Público e CNH:'),
+  code('xpFinal = categoria == Concurso || CNH ? (base * 1.3).round() : base'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('4.2 Tabela de XP por Duração'),
+  twoColTable([
+    ['25 min', '10 XP (base) / 13 XP (Concurso ou CNH)'],
+    ['45 min', '18 XP (base) / 23 XP (Concurso ou CNH)'],
+    ['60 min', '24 XP (base) / 31 XP (Concurso ou CNH)'],
+    ['90 min', '36 XP (base) / 46 XP (Concurso ou CNH)'],
+  ], ['Duração', 'XP Ganho']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('4.3 Progressão de Níveis'),
+  p('Fórmula no OpsCenterScreen: xpParaProximoNivel cresce 50% a cada level up. Começa em 100 XP.'),
+  code('xpParaProximoNivel = (xpParaProximoNivel * 1.5).round()'),
+  p('Fórmula no ProfileScreen (para exibição): usa cálculo quadrático independente.'),
+  code('xpParaNivel(n) = n * n * 100'),
+  p('ATENÇÃO: as duas fórmulas são diferentes. Ambas funcionam isoladamente mas não são intercambiáveis. Em uma refatoração futura, unificar em um único cálculo.'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('4.4 Títulos de Nível'),
+  twoColTable([
+    ['Nível 1–2', 'Recruta'],
+    ['Nível 3–5', 'Operador'],
+    ['Nível 6–9', 'Especialista'],
+    ['Nível 10–14', 'Agente / Veterano'],
+    ['Nível 15+', 'Mestre HELIX / Elite / Lendário'],
+  ], ['Nível', 'Título']),
+  pageBreak(),
+];
+
+// ── SECTION 5: STREAK E SHIELD ────────────────────────────────────────
+
+const section5 = [
+  h1('5. Sistema de Streak e Shield'),
+  h2('5.1 Lógica de Streak'),
+  p('O streak é atualizado em dois lugares com lógicas complementares:'),
+  bullet('FocusScreen._atualizarStreak() — incrementa ao concluir sessão, compara last_focus_date com ontem/hoje'),
+  bullet('OpsCenterScreen._carregarDados() — valida ao abrir o app, zera ou consome shield se passou mais de 1 dia'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('5.2 Fluxo do Shield'),
+  twoColTable([
+    ['Ganho', 'A cada 7 dias consecutivos de streak (streak % 7 == 0)'],
+    ['Armazenamento', 'nexus_shield_ativo: true/false'],
+    ['Consumo', 'Ao abrir o app após mais de 1 dia sem sessão'],
+    ['Efeito', 'Absorve a falta — streak mantido, shield removido'],
+    ['Limite', '1 shield por vez (não acumula)'],
+    ['Notificação', 'SnackBar laranja ao ganhar shield'],
+  ], ['Evento', 'Detalhe']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('5.3 Cores do Streak'),
+  twoColTable([
+    ['0 dias', 'tealAccent — estado inicial'],
+    ['1–6 dias', 'tealAccent'],
+    ['7–13 dias', 'yellowAccent'],
+    ['14–29 dias', 'orangeAccent'],
+    ['30+ dias', 'redAccent — modo máximo'],
+  ], ['Streak', 'Cor']),
+  pageBreak(),
+];
+
+// ── SECTION 6: MISSÕES ────────────────────────────────────────────────
+
+const section6 = [
+  h1('6. Sistema de Missões'),
+  h2('6.1 Missões Disponíveis'),
+  threeColTable([
+    ['concurso_daily', 'Candidato Dedicado — 60 min Concurso', '150 XP'],
+    ['focus_streak', 'Bloco de Foco — 25 min Trabalho', '80 XP'],
+    ['cnh_teoria', 'Teoria em Dia — 20 min CNH', '60 XP'],
+    ['leitura_diaria', 'Leitor Constante — 15 min Leitura', '50 XP'],
+    ['descanso_estrategico', 'Mente Afiada — 10 min Descanso', '30 XP'],
+    ['triplo_foco', 'Operação Tripla — 75 min Trabalho', '200 XP'],
+  ], ['ID', 'Missão', 'Recompensa']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('6.2 Ciclo de Vida de uma Missão'),
+  p('1. FocusScreen conclui sessão → _atualizarMissoes() identifica missões da categoria e incrementa progressMinutes'),
+  p('2. Ao atingir targetMinutes → marca completed: true, salva completedDate com chave semanal (yyyy-Www)'),
+  p('3. Usuário abre aba Missões → didChangeDependencies dispara _loadMissions(checkOverlay: true)'),
+  p('4. Missões recém-concluídas e não exibidas (fora de _overlayShown) disparam MissionCompleteOverlay'),
+  p('5. Na segunda-feira seguinte → chave da semana muda, missão é resetada automaticamente'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('6.3 Formato JSON da Missão no Storage'),
+  code('{'),
+  code('  "id": "concurso_daily",'),
+  code('  "progressMinutes": 45,'),
+  code('  "completed": false,'),
+  code('  "completedDate": null   // ou "2025-W03" quando concluída'),
+  code('}'),
+  pageBreak(),
+];
+
+// ── SECTION 7: CONQUISTAS ─────────────────────────────────────────────
+
+const section7 = [
+  h1('7. Sistema de Conquistas'),
+  p('Conquistas são calculadas em tempo real em profile_screen.dart via buildAchievements(). Não são persistidas — são derivadas dos dados existentes no storage.'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  threeColTable([
+    ['first_focus', 'Primeiro Foco', 'totalXp >= 1'],
+    ['xp_100', 'Centurião', 'totalXp >= 100'],
+    ['xp_500', 'Veterano', 'totalXp >= 500'],
+    ['xp_1000', 'Elite', 'totalXp >= 1000'],
+    ['streak_3', 'Momentum', 'streak >= 3'],
+    ['streak_7', 'Inabalável', 'streak >= 7'],
+    ['minutes_60', 'Hora Sólida', 'totalMinutes >= 60'],
+    ['minutes_300', 'Operador', 'totalMinutes >= 300'],
+    ['concurso_master', 'Candidato', 'sessions_Concurso_Público >= 10'],
+    ['all_categories', 'Multitarefa', 'todas as 5 categorias usadas'],
+  ], ['ID', 'Título', 'Condição de Desbloqueio']),
+  pageBreak(),
+];
+
+// ── SECTION 8: DESIGN SYSTEM ──────────────────────────────────────────
+
+const section8 = [
+  h1('8. Design System'),
+  h2('8.1 Paleta de Cores'),
+  twoColTable([
+    ['#0B0F14', 'bg — fundo principal do app'],
+    ['#111820', 'surface — cards e containers primários'],
+    ['#1A2230', 'surface2 — cards secundários e inputs'],
+    ['#3B82F6', 'accent — azul principal, CTAs, destaques'],
+    ['#FFBB33', 'gold — XP, conquistas, recompensas'],
+    ['#22C55E', 'success — missões concluídas, progresso completo'],
+    ['#EF4444', 'danger — streak máximo, missão urgente'],
+    ['#8B5CF6', 'purple — categoria Descanso'],
+    ['#E8EDF5', 'textPrimary — texto principal'],
+    ['#5A6A80', 'textMuted — labels, subtítulos'],
+    ['#3A4A60', 'textDim — placeholders, ícones inativos'],
+  ], ['Hex', 'Uso']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('8.2 Cores por Categoria de Foco'),
+  twoColTable([
+    ['Concurso Público', '#6366F1 — índigo'],
+    ['Trabalho', '#3B82F6 — azul accent'],
+    ['CNH', '#F59E0B — âmbar'],
+    ['Leitura', '#10B981 — esmeralda'],
+    ['Descanso Estratégico', '#8B5CF6 — violeta'],
+  ], ['Categoria', 'Cor']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('8.3 Padrões de UI'),
+  bullet('BorderRadius padrão: 12–16px para cards, 20–24px para dialogs'),
+  bullet('Borders com withValues(alpha: 0.15–0.3) — nunca opacas'),
+  bullet('Backgrounds de cards sempre com gradiente sutil ou cor sólida escura'),
+  bullet('Fonte: Roboto (padrão Flutter) com letterSpacing para labels em caps'),
+  bullet('Ícones: Material Rounded (_rounded suffix) em toda a UI'),
+  pageBreak(),
+];
+
+// ── SECTION 9: DEPENDÊNCIAS ───────────────────────────────────────────
+
+const section9 = [
+  h1('9. Dependências e Setup'),
+  h2('9.1 pubspec.yaml'),
+  twoColTable([
+    ['flutter SDK', 'Framework base'],
+    ['cupertino_icons: ^1.0.8', 'Ícones iOS (padrão Flutter)'],
+    ['shared_preferences: ^2.3.2', 'Persistência local key-value'],
+    ['confetti: ^0.7.0', 'Animação de confete no overlay de missão'],
+  ], ['Dependência', 'Uso']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('9.2 Setup do Zero'),
+  p('Pré-requisitos: Flutter SDK 3.11+, Dart 3+, Android Studio ou VS Code com extensão Flutter.'),
+  new Paragraph({ spacing: { before: 80, after: 40 }, children: [] }),
+  code('# 1. Clonar o repositório'),
+  code('git clone <repo-url> && cd helix'),
+  code(''),
+  code('# 2. Instalar dependências'),
+  code('flutter pub get'),
+  code(''),
+  code('# 3. Verificar ambiente'),
+  code('flutter doctor'),
+  code(''),
+  code('# 4. Rodar no dispositivo/emulador'),
+  code('flutter run'),
+  pageBreak(),
+];
+
+// ── SECTION 10: COMMIT HISTORY ────────────────────────────────────────
+
+const section10 = [
+  h1('10. Histórico de Commits'),
+  p('Mensagens de commit organizadas por fase, prontas para uso com git.'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('Fase 1 — MVP'),
+  code('feat: initial project setup with Flutter + SharedPreferences'),
+  code('feat(focus): add FocusScreen with circular timer and 4 durations'),
+  code('feat(focus): add 5 focus categories with colors and icons'),
+  code('feat(ops): add OpsCenterScreen with XP bar and level system'),
+  code('feat(xp): implement XP gain on session complete with level up logic'),
+  code('feat(storage): add StorageService for local persistence'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('Fase 2 — Streak & Shield'),
+  code('feat(streak): add daily streak tracking with date comparison'),
+  code('feat(streak): add streak shield earned every 7 consecutive days'),
+  code('feat(streak): validate and reset streak on app open'),
+  code('fix(storage): unify SharedPreferences keys across all screens'),
+  code('feat(ops): add streak card with dynamic color based on streak length'),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('Fase 3 — Perfil, Missões e Polimento'),
+  code('feat(nav): add bottom navigation bar with IndexedStack in NexusShell'),
+  code('feat(profile): add ProfileScreen with stats, achievements and history tabs'),
+  code('feat(profile): add achievement system derived from storage data'),
+  code('feat(profile): add session history with category and XP breakdown'),
+  code('feat(missions): add MissionsScreen with weekly reset logic'),
+  code('feat(missions): integrate mission progress update in FocusScreen'),
+  code('feat(overlay): add MissionCompleteOverlay with confetti and pulse animation'),
+  code('feat(nav): add profile navigation icon in OpsCenterScreen header'),
+  code('fix(storage): align all SharedPreferences keys between FocusScreen and StorageService'),
+  code('chore: add confetti ^0.7.0 to pubspec.yaml'),
+  pageBreak(),
+];
+
+// ── SECTION 11: DÍVIDAS TÉCNICAS ─────────────────────────────────────
+
+const section11 = [
+  h1('11. Dívidas Técnicas e Próximos Passos'),
+  h2('11.1 Dívidas Conhecidas'),
+  twoColTable([
+    ['Duas fórmulas de XP/nível', 'OpsCenterScreen usa progressão multiplicativa; ProfileScreen usa fórmula quadrática. Unificar em um único cálculo compartilhado.'],
+    ['Ícone de perfil redundante', 'O header do OpsCenter ainda tem ícone de perfil; com o nav bar, ele pode ser removido.'],
+    ['Missões hardcoded', 'As missões são definidas em _buildDefinitions() sem backend. Para escalar, mover para JSON ou Firebase.'],
+    ['Sem testes automatizados', 'Nenhum teste unitário ou de widget. Priorizar testes da lógica de streak e cálculo de XP.'],
+    ['SharedPreferences sem criptografia', 'Dados de progresso em plain text. Avaliar flutter_secure_storage para dados sensíveis futuros.'],
+  ], ['Dívida', 'Descrição e Solução Sugerida']),
+  new Paragraph({ spacing: { before: 120, after: 80 }, children: [] }),
+  h2('11.2 Próximos Módulos Sugeridos'),
+  bullet('Notificações locais — lembrete diário de foco e alerta de streak em risco (flutter_local_notifications)'),
+  bullet('Tela de Configurações — duração padrão, horário de lembrete, reset de dados'),
+  bullet('Widget de home screen — streak e XP visíveis sem abrir o app (home_widget)'),
+  bullet('Modo escuro/claro — o design system já suporta, falta o ThemeMode toggle'),
+  bullet('Backend + sincronização — Firebase Firestore para backup e multi-device'),
+  bullet('Testes unitários — cobertura da lógica de streak, XP e reset semanal'),
+];
+
+// ── MONTAR DOCUMENTO ──────────────────────────────────────────────────
+
+const doc = new Document({
+  numbering: {
+    config: [
+      {
+        reference: 'bullets',
+        levels: [{
+          level: 0,
+          format: LevelFormat.BULLET,
+          text: '\u2022',
+          alignment: AlignmentType.LEFT,
+          style: { paragraph: { indent: { left: 720, hanging: 360 } } },
+        }],
+      },
+    ],
+  },
+  styles: {
+    default: {
+      document: { run: { font: 'Arial', size: 22 } },
+    },
+    paragraphStyles: [
+      {
+        id: 'Heading1', name: 'Heading 1', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { size: 36, bold: true, font: 'Arial' },
+        paragraph: { spacing: { before: 400, after: 160 }, outlineLevel: 0 },
+      },
+      {
+        id: 'Heading2', name: 'Heading 2', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { size: 28, bold: true, font: 'Arial' },
+        paragraph: { spacing: { before: 320, after: 120 }, outlineLevel: 1 },
+      },
+      {
+        id: 'Heading3', name: 'Heading 3', basedOn: 'Normal', next: 'Normal', quickFormat: true,
+        run: { size: 24, bold: true, font: 'Arial' },
+        paragraph: { spacing: { before: 240, after: 80 }, outlineLevel: 2 },
+      },
+    ],
+  },
+  sections: [{
+    properties: {
+      page: {
+        size: { width: 12240, height: 15840 },
+        margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 },
+      },
+    },
+    children: [
+      ...coverPage,
+      ...section1,
+      ...section2,
+      ...section3,
+      ...section4,
+      ...section5,
+      ...section6,
+      ...section7,
+      ...section8,
+      ...section9,
+      ...section10,
+      ...section11,
+    ],
+  }],
+});
+
+Packer.toBuffer(doc).then(buffer => {
+  fs.writeFileSync('/mnt/user-data/outputs/HELIX_Handoff_Document.docx', buffer);
+  console.log('Documento gerado com sucesso!');
+});

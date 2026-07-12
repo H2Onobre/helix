@@ -1,0 +1,49 @@
+name: Deploy HELIX Web (Firebase Hosting)
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Roda automaticamente a cada push na branch principal: builda o Flutter Web
+# e publica no Firebase Hosting.
+#
+# Segredos que este workflow espera encontrar em
+# Settings → Secrets and variables → Actions → New repository secret:
+#
+#   FIREBASE_SERVICE_ACCOUNT_HELIX  → conteúdo do JSON da conta de serviço
+#                                      (gerado no Firebase Console)
+#   FIREBASE_PROJECT_ID             → o Project ID do Firebase (ex.: helix-1234)
+#
+# Se você usar o assistente `firebase init hosting:github` (recomendado —
+# ver guia de deploy), ele cria um workflow próprio e o segredo
+# automaticamente; neste caso pode ignorar/apagar este arquivo ou mantê-lo
+# como referência.
+# ─────────────────────────────────────────────────────────────────────────────
+
+on:
+  push:
+    branches:
+      - main
+
+jobs:
+  build_and_deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do código
+        uses: actions/checkout@v4
+
+      - name: Instalar Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: Instalar dependências
+        run: flutter pub get
+
+      - name: Build Flutter Web (release)
+        run: flutter build web --release
+
+      - name: Deploy no Firebase Hosting
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: '${{ secrets.GITHUB_TOKEN }}'
+          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_HELIX }}'
+          projectId: '${{ secrets.FIREBASE_PROJECT_ID }}'
+          channelId: live

@@ -1,0 +1,25 @@
+name: helix
+description: "HELIX — Evolução contínua, produtividade e organização financeira."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.9.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.9
+  shared_preferences: ^2.5.5
+  confetti: ^0.7.0
+  flutter_local_notifications: ^18.0.1
+  pdf: ^3.11.1
+  printing: ^5.13.4
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
